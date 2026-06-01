@@ -944,9 +944,13 @@ window.applyFilter = function(idOrObj) {
       // 網路載入期間，先用 CSS 濾鏡墊檔，避免畫面黑掉
       fallbackToCSS();
       
+      const loadingIcon = document.getElementById('after-loading-icon');
+      if (loadingIcon) loadingIcon.classList.remove('hidden');
+      
       const lutImg = new Image();
       lutImg.crossOrigin = 'anonymous';
       lutImg.onload = () => {
+        if (loadingIcon) loadingIcon.classList.add('hidden');
         currentFilter.lut_obj = lutImg; // 存入記憶體
         try {
           webglFilter.render(currentImageObj, lutImg);
@@ -958,6 +962,7 @@ window.applyFilter = function(idOrObj) {
         }
       };
       lutImg.onerror = () => {
+        if (loadingIcon) loadingIcon.classList.add('hidden');
         console.warn('LUT image failed to load');
       };
       lutImg.src = currentFilter.lut_url;
