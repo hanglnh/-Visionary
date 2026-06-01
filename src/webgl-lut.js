@@ -116,17 +116,29 @@ export class WebGLLutFilter {
 
   uploadTexture(texture, image, flipY = false) {
     const gl = this.gl;
-    gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, flipY);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+    try {
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, flipY);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+    } catch (e) {
+      throw new Error("Texture upload failed: " + e.message);
+    }
   }
 
   render(imageObj, lutObj) {
     const gl = this.gl;
+    
+    if (gl.isContextLost()) {
+      throw new Error("WebGL Context Lost");
+    }
+    
+    if (lutObj.width !== 512 || lutObj.height !== 512) {
+      throw new Error("Invalid LUT dimensions: must be 512x512");
+    }
     
     this.canvas.width = imageObj.width;
     this.canvas.height = imageObj.height;
@@ -151,5 +163,10 @@ export class WebGLLutFilter {
     gl.uniform1i(u_lut, 1);
 
     gl.drawArrays(gl.TRIANGLES, 0, 6);
+    
+    const err = gl.getError();
+    if (err !== gl.NO_ERROR) {
+      throw new Error("WebGL rendering error code: " + err);
+    }
   }
 }

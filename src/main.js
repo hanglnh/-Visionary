@@ -323,7 +323,13 @@ async function loadImageFile(file) {
     document.getElementById('filtered-img').src = currentImageDataUrl;
     
     currentImageObj = new Image();
-    currentImageObj.onload = () => {
+    currentImageObj.onload = async () => {
+      try {
+        await currentImageObj.decode(); // 確保完全解碼，避免黑圖
+      } catch (e) {
+        console.warn("Image decode failed", e);
+      }
+      
       document.getElementById('upload-section').classList.add('hidden');
       
       const studioHeader = document.getElementById('studio-header');
@@ -343,6 +349,22 @@ async function loadImageFile(file) {
       if (!webglFilter) {
         try {
           const canvas = document.getElementById('filtered-canvas');
+          
+          canvas.addEventListener('webglcontextlost', (e) => {
+            e.preventDefault();
+            console.warn('WebGL Context Lost!');
+            const isWebGLRoute = currentFilter.lut_url || currentFilter.lut_obj;
+            fallbackToCSS(isWebGLRoute);
+          }, false);
+          
+          canvas.addEventListener('webglcontextrestored', (e) => {
+            console.log('WebGL Context Restored!');
+            if (webglFilter) {
+              webglFilter.init();
+              applyFilter(currentFilter);
+            }
+          }, false);
+          
           webglFilter = new WebGLLutFilter(canvas);
         } catch(e) {
           console.warn('WebGL init failed, using CSS fallback:', e);
@@ -938,43 +960,48 @@ window.applyFilter = function(idOrObj) {
         webglFilter.render(currentImageObj, currentFilter.lut_obj);
       } catch (e) {
         console.warn('WebGL render failed, falling back to CSS:', e);
-        fallbackToCSS();
+        fallbackToCSS(true);
       }
     } else if (currentFilter.lut_url && currentImageObj && webglFilter) {
       // 網路載入期間，先用 CSS 濾鏡墊檔，避免畫面黑掉
-      fallbackToCSS();
+      fallbackToCSS(false);
       
       const loadingIcon = document.getElementById('after-loading-icon');
       if (loadingIcon) loadingIcon.classList.remove('hidden');
       
       const lutImg = new Image();
       lutImg.crossOrigin = 'anonymous';
-      lutImg.onload = () => {
+      lutImg.onload = async () => {
         if (loadingIcon) loadingIcon.classList.add('hidden');
-        currentFilter.lut_obj = lutImg; // 存入記憶體
         try {
+          await lutImg.decode(); // 確保完全解碼
+          currentFilter.lut_obj = lutImg; // 存入記憶體
           webglFilter.render(currentImageObj, lutImg);
           // 渲染成功後，切換回 WebGL 顯示
           filteredImg.classList.add('hidden');
           filteredCanvas.classList.remove('hidden');
         } catch (e) {
           console.warn('WebGL render failed, falling back to CSS:', e);
+          fallbackToCSS(true);
         }
       };
       lutImg.onerror = () => {
         if (loadingIcon) loadingIcon.classList.add('hidden');
         console.warn('LUT image failed to load');
+        fallbackToCSS(true);
       };
       lutImg.src = currentFilter.lut_url;
     } else {
-      fallbackToCSS();
+      fallbackToCSS(false);
     }
   } else {
-    fallbackToCSS();
+    fallbackToCSS(false);
   }
   
-  function fallbackToCSS() {
-    // Fallback 如果發生意外沒有 LUT，或 WebGL 失敗
+  function fallbackToCSS(isError = false) {
+    if (isError) {
+      showToast('設備記憶體不足或不支援，已切換為基礎顯示', 'warn');
+    }
     filteredCanvas.classList.add('hidden');
     filteredImg.classList.remove('hidden');
     filteredImg.style.filter = currentFilter.css || 'none';
